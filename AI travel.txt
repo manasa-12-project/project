@@ -1,0 +1,62 @@
+import os
+from flask import Flask, request, jsonify
+from dotenv import load_dotenv
+import openai
+
+load_dotenv()
+
+app = Flask(_name_)
+
+openai.api_key = os.getenv("OPENAI_API_KEY")
+
+# Util to craft prompt
+def generate_prompt(destination, days, interests, budget):
+    return (
+        f"You are a travel planner assistant. "
+        f"Generate a {days}-day travel itinerary for {destination} "
+        f"based on interests: {interests} "
+        f"and budget: {budget}. "
+        f"Divide by days, suggest activities, local foods, and travel between places. "
+        f"Keep it practical, realistic distances. "
+        f"Return the itinerary in JSON with keys: day, activities (list of strings)."
+    )
+
+@app.route("/get_itinerary", methods=["POST"])
+def get_itinerary():
+    data = request.get_json()
+    destination = data.get("destination")
+    days = data.get("days")
+    interests = data.get("interests", "")
+    budget = data.get("budget", "")
+
+    if not destination or not days:
+        return jsonify({"error": "destination and days are required"}), 400
+
+    prompt = generate_prompt(destination, days, interests, budget)
+
+    try:
+        response = openai.ChatCompletion.create(
+            model="gpt-3.5-turbo",
+            messages=[
+                {"role": "system", "content": "You are a helpful travel planner."},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.7,
+            max_tokens=800
+        )
+        content = response.choices[0].message.content.strip()
+
+        # Try parsing JSON if returned JSON
+        # If not valid JSON, return raw content
+        import json
+        try:
+            itinerary = json.loads(content)
+            return jsonify({"itinerary": itinerary})
+        except json.JSONDecodeError:
+            return jsonify({"itinerary_text": content})
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+if _name_ == "_main_":
+    app.run(debug=True, port=5000)
